@@ -194,12 +194,9 @@ button:hover {
 <h1>⚡ Blitzrechnen ⚡</h1>
 
 <div id="modeSelection">
-  <button onclick="setMode('kopf')">🧠 Im Kopf bis 100</button>
-  <button onclick="setMode('einmaleins')">🔢 Einmaleins</button>
   <button onclick="setMode('geldLeicht')">💰 Geld leicht</button>
   <button onclick="setMode('geldSchwer')">💶 Geld schwierig</button>
 </div>
-
 <button id="menuBtn" onclick="goToMenu()">🏠</button>
 
 <div>
@@ -375,8 +372,6 @@ function randomMoneyFormat(cents){
 
 function generateTask(){
   switch(currentMode){
-    case "kopf": return generateKopf();
-    case "einmaleins": return generateEinmaleins();
     case "geldLeicht": return generateGeldLeicht();
     case "geldSchwer": return generateGeldSchwer();
   }
