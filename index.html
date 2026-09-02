@@ -52,10 +52,18 @@ button:hover {
   color: white;
 }
 
-#modeSelection button {
+#modeSelection button,
+#difficultySelection button {
   font-size: 18px;
   padding: 14px 28px;
   margin: 10px;
+}
+
+#modeSelection h2,
+#difficultySelection h2 {
+  margin-top: 8px;
+  margin-bottom: 14px;
+  font-size: 26px;
 }
 
 #answerInput {
@@ -194,9 +202,20 @@ button:hover {
 <h1>⚡ Blitzrechnen ⚡</h1>
 
 <div id="modeSelection">
-  <button onclick="setMode('geldLeicht')">💰 Geld leicht</button>
-  <button onclick="setMode('geldSchwer')">💶 Geld schwierig</button>
+  <h2>Was möchtest du üben?</h2>
+  <button onclick="chooseMode('addition')">➕ Addition bis 100</button>
+  <button onclick="chooseMode('subtraktion')">➖ Subtraktion bis 100</button>
+  <button onclick="chooseMode('gemischt')">🧠 Zahlenraum 100 – gemischt</button>
+  <button onclick="chooseMode('einmaleins')">✖️ Einmaleins</button>
 </div>
+
+<div id="difficultySelection" style="display:none;">
+  <h2 id="difficultyTitle">Wie möchtest du üben?</h2>
+  <button onclick="setDifficulty(1)">🌱 Einfach</button>
+  <button onclick="setDifficulty(2)">🌿 Mittel</button>
+  <button onclick="setDifficulty(3)">🌳 Schwierig</button>
+</div>
+
 <button id="menuBtn" onclick="goToMenu()">🏠</button>
 
 <div>
@@ -211,13 +230,7 @@ button:hover {
 <div>
   <label style="font-size:20px;">Lösung: </label>
 <input type="text" id="answerInput" inputmode="decimal">
-
-  <span id="unitSelection" style="display:none;">
-    <button class="toggle-btn active" id="euroBtn" onclick="setUnit('euro')">Euro</button>
-    <button class="toggle-btn" id="centBtn" onclick="setUnit('cent')">Cent</button>
-  </span>
-
-  <button onclick="repeatTask()">🔁 Wiederholen</button>
+<button onclick="repeatTask()">🔁 Wiederholen</button>
 </div>
 <div id="tabletKeyboard" style="display:none;">
   <div class="keyboard-row">
@@ -237,7 +250,6 @@ button:hover {
   </div>
   <div class="keyboard-row">
     <button onclick="pressKey('0')">0</button>
-    <button onclick="pressKey(',')">,</button>
     <button onclick="deleteKey()">⌫</button>
   </div>
   <div class="keyboard-row">
@@ -269,20 +281,19 @@ button:hover {
 </div>
 
 <script>
-
 let selfRating = null;
 let totalTasks = 10;
 let currentTask = 0;
 let correctCount = 0;
 let correctAnswer = null;
 let currentMode = null;
+let currentDifficulty = null;
 let currentTaskText = "";
-let answerUnit = "euro";
 let displayDuration = 1500;
-
-let allowedLevels = [1,2,3];
-let wrongStreak = 0;
 let usedTasks = new Set();
+let firstAttemptForCurrentTask = true;
+let taskSolved = false;
+let reflectionLocked = false;
 
 function setDuration(ms,btn){
   displayDuration = ms;
@@ -290,386 +301,389 @@ function setDuration(ms,btn){
   btn.classList.add("active");
 }
 
-function setMode(mode){
+function chooseMode(mode){
   currentMode = mode;
-  document.getElementById("modeSelection").style.display="none";
-  document.getElementById("menuBtn").style.display="inline";
+  document.getElementById("modeSelection").style.display = "none";
+  document.getElementById("difficultySelection").style.display = "block";
+  document.getElementById("menuBtn").style.display = "inline";
+  document.getElementById("summary").style.display = "none";
+  document.getElementById("perfectImg").style.display = "none";
+  document.getElementById("reflectionSection").style.display = "none";
 
-  if(mode.includes("geld")){
-    document.getElementById("unitSelection").style.display="inline";
-    setUnit("euro");
-  } else {
-    document.getElementById("unitSelection").style.display="none";
-  }
+  const titles = {
+    addition: "➕ Addition bis 100",
+    subtraktion: "➖ Subtraktion bis 100",
+    gemischt: "🧠 Zahlenraum 100 – gemischt",
+    einmaleins: "✖️ Einmaleins"
+  };
+  document.getElementById("difficultyTitle").textContent =
+    titles[mode] + " – wähle deine Stufe";
+  document.getElementById("taskDisplay").textContent = "Wähle eine Schwierigkeitsstufe";
+}
 
+function setDifficulty(level){
+  currentDifficulty = level;
+  document.getElementById("difficultySelection").style.display = "none";
   startRound();
 }
 
 function goToMenu(){
-  document.getElementById("modeSelection").style.display="block";
-  document.getElementById("menuBtn").style.display="none";
-  document.getElementById("summary").style.display="none";
-  document.getElementById("taskDisplay").textContent="Bitte Modus wählen";
-  document.getElementById("stats").textContent="0 von 10 richtig";
-}
-
-function setUnit(unit){
-  answerUnit = unit;
-  document.getElementById("euroBtn").classList.toggle("active", unit==="euro");
-  document.getElementById("centBtn").classList.toggle("active", unit==="cent");
+  currentMode = null;
+  currentDifficulty = null;
+  document.getElementById("modeSelection").style.display = "block";
+  document.getElementById("difficultySelection").style.display = "none";
+  document.getElementById("menuBtn").style.display = "none";
+  document.getElementById("summary").style.display = "none";
+  document.getElementById("reflectionSection").style.display = "none";
+  document.getElementById("perfectImg").style.display = "none";
+  document.getElementById("taskDisplay").textContent = "Bitte Modus wählen";
+  document.getElementById("stats").textContent = "0 von 10 beim ersten Versuch richtig";
+  document.getElementById("answerInput").value = "";
 }
 
 function startRound(){
-  currentTask=0;
-  correctCount=0;
-  wrongStreak=0;
-  allowedLevels=[1,2,3];
-  usedTasks=new Set();
-  document.getElementById("summary").style.display="none";
+  currentTask = 0;
+  correctCount = 0;
+  selfRating = null;
+  usedTasks = new Set();
+  firstAttemptForCurrentTask = true;
+  taskSolved = false;
+  reflectionLocked = false;
+
+  document.getElementById("summary").style.display = "none";
+  document.getElementById("reflectionSection").style.display = "none";
+  document.getElementById("perfectImg").style.display = "none";
+  document.getElementById("systemMarker").style.display = "none";
+  document.getElementById("selfMarker").style.left = "0px";
+  document.getElementById("stats").textContent = "0 von 10 beim ersten Versuch richtig";
+  document.querySelectorAll(".scale-item").forEach(item=>{
+    item.style.pointerEvents = "auto";
+    item.style.opacity = "1";
+  });
+
   nextTask();
 }
 
-function getRandomLevel(){
-  if(allowedLevels.length===1) return 1;
-  if(allowedLevels.length===2) return Math.random()<0.7?2:1;
-
-  let r=Math.random();
-  if(r<0.15) return 1;
-  if(r<0.60) return 2;
-  return 3;
+function randInt(min,max){
+  return Math.floor(Math.random()*(max-min+1))+min;
 }
 
-function reduceDifficulty(){
-  if(allowedLevels.length===3) allowedLevels=[1,2];
-  else if(allowedLevels.length===2) allowedLevels=[1];
-}
-
-function formatMoney(cents){
-  return (cents/100).toFixed(2).replace(".",",")+" €";
-}
-
-function randomMoney(maxEuro){
-  return Math.floor(Math.random()*maxEuro*10)*10;
-}
-
-function randomMoneyFormat(cents){
-
-  // Über 100 Cent niemals als reine Centzahl anzeigen
-  if(cents > 100){
-
-    let euro=Math.floor(cents/100);
-    let cent=cents%100;
-
-    if(Math.random()<0.4 && cent!==0){
-      return euro+" € "+cent+" ct";
-    }
-
-    return formatMoney(cents);
-  }
-
-  return cents+" ct";
+function isWholeTen(n){
+  return n % 10 === 0;
 }
 
 function generateTask(){
-  switch(currentMode){
-    case "geldLeicht": return generateGeldLeicht();
-    case "geldSchwer": return generateGeldSchwer();
+  if(currentMode === "addition") return generateAddition(currentDifficulty);
+  if(currentMode === "subtraktion") return generateSubtraktion(currentDifficulty);
+  if(currentMode === "gemischt"){
+    return Math.random() < 0.5
+      ? generateAddition(currentDifficulty)
+      : generateSubtraktion(currentDifficulty);
   }
+  if(currentMode === "einmaleins") return generateEinmaleins(currentDifficulty);
 }
 
-function generateKopf(){
-  let level=getRandomLevel();
-  let max=level===1?20:level===2?50:100;
-  let a=Math.floor(Math.random()*max)+1;
-  let b=Math.floor(Math.random()*max)+1;
-  let op=level===1?"+":(Math.random()<0.5?"+":"-");
-  if(op==="-"&&b>a){[a,b]=[b,a];}
-  correctAnswer=op==="+"?a+b:a-b;
-  return `${a} ${op} ${b}`;
+function generateAddition(level){
+  let a, b, tries = 0;
+
+  // 🌱 Einfach:
+  // Immer eine ganze Zehnerzahl und eine andere Zahl.
+  // Die Zehnerzahl steht zufällig vorne oder hinten.
+  if(level === 1){
+    do{
+      const zehner = randInt(1,9) * 10;
+      const andere = randInt(1,99);
+      if(!isWholeTen(andere) && zehner + andere <= 100){
+        a = zehner;
+        b = andere;
+        break;
+      }
+      tries++;
+    }while(tries < 500);
+
+    if(Math.random() < 0.5) [a,b] = [b,a];
+    correctAnswer = a + b;
+    return `${a} + ${b}`;
+  }
+
+  // 🌿 Mittel:
+  // Zwei Zahlen ohne Zehnerübergang.
+  if(level === 2){
+    tries = 0;
+    do{
+      a = randInt(10,89);
+      b = randInt(10,89);
+      const ohneUebergang = (a % 10) + (b % 10) < 10;
+      if(a + b <= 100 && ohneUebergang) break;
+      tries++;
+    }while(tries < 1000);
+
+    correctAnswer = a + b;
+    return `${a} + ${b}`;
+  }
+
+  // 🌳 Schwierig:
+  // Zwei Zahlen mit Zehnerübergang.
+  tries = 0;
+  do{
+    a = randInt(10,89);
+    b = randInt(10,89);
+    const mitUebergang = (a % 10) + (b % 10) >= 10;
+    if(a + b <= 100 && mitUebergang) break;
+    tries++;
+  }while(tries < 1000);
+
+  correctAnswer = a + b;
+  return `${a} + ${b}`;
 }
 
-function generateEinmaleins(){
-  let level=getRandomLevel();
-  let max=level===1?5:level===2?10:12;
-  let a=Math.floor(Math.random()*max)+1;
-  let b=Math.floor(Math.random()*max)+1;
-  correctAnswer=a*b;
+function generateSubtraktion(level){
+  let a, b, tries = 0;
+
+  // 🌱 Einfach:
+  // Eine Zahl minus eine ganze Zehnerzahl.
+  if(level === 1){
+    do{
+      a = randInt(11,99);
+      b = randInt(1,9) * 10;
+      if(!isWholeTen(a) && b < a) break;
+      tries++;
+    }while(tries < 500);
+
+    correctAnswer = a - b;
+    return `${a} − ${b}`;
+  }
+
+  // 🌿 Mittel:
+  // Zwei Zahlen ohne Zehnerübergang / Entbündeln.
+  if(level === 2){
+    tries = 0;
+    do{
+      a = randInt(20,99);
+      b = randInt(10,a-1);
+      const ohneUebergang = (a % 10) >= (b % 10);
+      if(ohneUebergang) break;
+      tries++;
+    }while(tries < 1000);
+
+    correctAnswer = a - b;
+    return `${a} − ${b}`;
+  }
+
+  // 🌳 Schwierig:
+  // Zwei Zahlen mit Zehnerübergang / Entbündeln.
+  tries = 0;
+  do{
+    a = randInt(20,99);
+    b = randInt(10,a-1);
+    const mitUebergang = (a % 10) < (b % 10);
+    if(mitUebergang) break;
+    tries++;
+  }while(tries < 1000);
+
+  correctAnswer = a - b;
+  return `${a} − ${b}`;
+}
+
+function weightedChoice(items){
+  const total = items.reduce((sum,item)=>sum+item.weight,0);
+  let r = Math.random()*total;
+  for(const item of items){
+    r -= item.weight;
+    if(r <= 0) return item.value;
+  }
+  return items[items.length-1].value;
+}
+
+function generateEinmaleins(level){
+  let row;
+
+  // 🌱 Kernaufgaben aus Klasse 2: 1er, 2er, 5er, 10er.
+  if(level === 1){
+    row = [1,2,5,10][randInt(0,3)];
+  }
+
+  // 🌿 Zusätzlich 3er und 4er; diese erscheinen etwas häufiger.
+  if(level === 2){
+    row = weightedChoice([
+      {value:1,weight:1},
+      {value:2,weight:1},
+      {value:3,weight:2},
+      {value:4,weight:2},
+      {value:5,weight:1},
+      {value:10,weight:1}
+    ]);
+  }
+
+  // 🌳 Gesamtes kleines Einmaleins 1 bis 10.
+  if(level === 3){
+    row = randInt(1,10);
+  }
+
+  let factor = randInt(1,10);
+
+  // Gelegentlich die Reihenfolge vertauschen:
+  // z. B. 3 · 7 und 7 · 3.
+  let a = row;
+  let b = factor;
+  if(Math.random() < 0.5) [a,b] = [b,a];
+
+  correctAnswer = a * b;
   return `${a} · ${b}`;
 }
 
-function generateGeldLeicht(){
-
-  let level = getRandomLevel();
-
-  function randomEuro(max){
-    return (Math.floor(Math.random()*max)+1) * 100;
-  }
-
-  function randomCent(){
-    return (Math.floor(Math.random()*5)+1) * 10; // 10–50 ct
-  }
-
-  function randomEuroWithCent(max){
-    let euro = Math.floor(Math.random()*max)+1;
-    let cent = (Math.floor(Math.random()*9)+1) * 10;
-    return euro*100 + cent;
-  }
-
-  // LEVEL 1 – nur einfache Addition
-  if(level === 1){
-
-    let euro = randomEuro(10);
-    let cent = randomCent();
-
-    correctAnswer = euro + cent;
-    return `${euro/100} € + ${cent} ct`;
-  }
-
-  // LEVEL 2 – meistens +, manchmal -
-  if(level === 2){
-
-    let a = randomEuroWithCent(10);
-    let b = randomCent();
-
-    let op = Math.random() < 0.7 ? "+" : "-";
-
-    if(op === "-"){
-      if(b > a) [a,b] = [b,a];
-      correctAnswer = a - b;
-    } else {
-      correctAnswer = a + b;
-    }
-
-    return `${randomMoneyFormat(a)} ${op} ${b} ct`;
-  }
-
-  // LEVEL 3 – + und − gemischt, auch Cent + Cent
-  if(level === 3){
-
-    if(Math.random() < 0.5){
-
-      let a = randomEuroWithCent(15);
-      let b = randomCent();
-      let op = Math.random() < 0.5 ? "+" : "-";
-
-      if(op === "-"){
-        if(b > a) [a,b] = [b,a];
-        correctAnswer = a - b;
-      } else {
-        correctAnswer = a + b;
-      }
-
-      return `${randomMoneyFormat(a)} ${op} ${b} ct`;
-
-    } else {
-
-      let c1 = randomCent();
-      let c2 = randomCent();
-      let op = Math.random() < 0.5 ? "+" : "-";
-
-      if(op === "-"){
-        if(c2 > c1) [c1,c2] = [c2,c1];
-        correctAnswer = c1 - c2;
-      } else {
-        correctAnswer = c1 + c2;
-      }
-
-      return `${c1} ct ${op} ${c2} ct`;
-    }
-  }
-}
-
-function generateGeldSchwer(){
-
-  let level = getRandomLevel();
-
-  // Hilfsfunktion: glatter Eurobetrag
-  function randomEuro(max){
-    return (Math.floor(Math.random()*max)+1) * 100;
-  }
-
-  // Hilfsfunktion: Betrag mit 10-Cent-Schritten
-  function randomEuroWithCent(max){
-    let euro = Math.floor(Math.random()*max)+1;
-    let cent = Math.floor(Math.random()*10)*10;
-    return euro*100 + cent;
-  }
-
-  // LEVEL 1 – einfache Addition, nur eine Zahl mit Cent
-  if(level === 1){
-
-    let a = randomEuroWithCent(40);
-    let b = randomEuro(40);
-
-    correctAnswer = a + b;
-    return `${randomMoneyFormat(a)} + ${randomMoneyFormat(b)}`;
-  }
-
-  // LEVEL 2 – + oder -, nur eine Zahl mit Cent
-  if(level === 2){
-
-    let withCent = randomEuroWithCent(80);
-    let wholeEuro = randomEuro(80);
-
-    let op = Math.random() < 0.5 ? "+" : "-";
-
-    let a = withCent;
-    let b = wholeEuro;
-
-    if(op === "-" && b > a){
-      [a,b] = [b,a];
-    }
-
-    correctAnswer = op === "+" ? a + b : a - b;
-
-    return `${randomMoneyFormat(a)} ${op} ${randomMoneyFormat(b)}`;
-  }
-
-  // LEVEL 3 – bis 100 €, gelegentlich ·2
-  if(level === 3){
-
-    if(Math.random() < 0.75){
-
-      let withCent = randomEuroWithCent(100);
-      let wholeEuro = randomEuro(100);
-
-      let op = Math.random() < 0.5 ? "+" : "-";
-
-      let a = withCent;
-      let b = wholeEuro;
-
-      if(op === "-" && b > a){
-        [a,b] = [b,a];
-      }
-
-      correctAnswer = op === "+" ? a + b : a - b;
-
-      return `${randomMoneyFormat(a)} ${op} ${randomMoneyFormat(b)}`;
-
-    } else {
-
-      let a = randomEuroWithCent(40);
-      correctAnswer = a * 2;
-
-      return `${randomMoneyFormat(a)} · 2`;
-    }
-  }
-}
 function nextTask(){
+  if(currentTask >= totalTasks){
+    endRound();
+    return;
+  }
 
-  if(currentTask>=totalTasks){ endRound(); return; }
-
-  const input=document.getElementById("answerInput");
-  input.value="";
+  const input = document.getElementById("answerInput");
+  input.value = "";
   input.classList.remove("wrong");
-  input.disabled=true;
+  input.disabled = true;
+  firstAttemptForCurrentTask = true;
+  taskSolved = false;
 
   let newTask;
-  let safety=0;
+  let safety = 0;
 
   do{
-    newTask=generateTask();
+    newTask = generateTask();
     safety++;
-  }while(usedTasks.has(newTask)&&safety<50);
+  }while(usedTasks.has(newTask) && safety < 100);
 
   usedTasks.add(newTask);
-  currentTaskText=newTask;
+  currentTaskText = newTask;
 
-  document.getElementById("taskDisplay").textContent=currentTaskText;
+  document.getElementById("taskDisplay").textContent = currentTaskText;
 
   setTimeout(()=>{
-    document.getElementById("taskDisplay").textContent="";
-    input.disabled=false;
+    document.getElementById("taskDisplay").textContent = "";
+    input.disabled = false;
     input.focus();
   },displayDuration);
 }
 
 function checkAnswer(){
+  const input = document.getElementById("answerInput");
 
-  let raw=document.getElementById("answerInput").value.replace(",",".");
-  let value=parseFloat(raw);
+  // Nach gelöster Aufgabe keine weitere Wertung derselben Aufgabe zulassen.
+  if(taskSolved || currentTask >= totalTasks || input.disabled) return;
 
-  if(currentMode.includes("geld")){
-    value=answerUnit==="euro"?Math.round(value*100):Math.round(value);
-  }else{
-    value=parseInt(value);
-  }
+  const raw = input.value.trim().replace(",",".");
+  if(raw === "") return;
 
-  if(value===correctAnswer){
-    correctCount++;
-    wrongStreak=0;
-    document.getElementById("taskDisplay").textContent="Richtig! ✅";
-  }else{
-    wrongStreak++;
+  const value = parseInt(raw,10);
+  if(Number.isNaN(value)) return;
 
-    if(currentMode.includes("geld")){
-      document.getElementById("answerInput").value=
-        answerUnit==="euro"?formatMoney(correctAnswer):correctAnswer+" ct";
-    }else{
-      document.getElementById("answerInput").value=correctAnswer;
+  // Während die Rückmeldung verarbeitet wird, weitere Klicks blockieren.
+  input.disabled = true;
+
+  if(value === correctAnswer){
+    taskSolved = true;
+
+    // Für die Leistungsanzeige zählt nur der erste Versuch.
+    if(firstAttemptForCurrentTask){
+      correctCount++;
     }
 
-    document.getElementById("answerInput").classList.add("wrong");
+    document.getElementById("taskDisplay").textContent = "Richtig! ✅";
+    input.classList.remove("wrong");
 
-    if(wrongStreak>=2){
-      reduceDifficulty();
-      wrongStreak=0;
-    }
+    // Genau eine Aufgabe der 10er-Runde abschließen.
+    currentTask = Math.min(currentTask + 1, totalTasks);
+    document.getElementById("stats").textContent =
+      `${correctCount} von ${totalTasks} beim ersten Versuch richtig`;
+
+    setTimeout(()=>{
+      if(currentTask >= totalTasks){
+        endRound();
+      }else{
+        nextTask();
+      }
+    },1200);
+
+  }else{
+    // Falscher Versuch beendet die Aufgabe NICHT.
+    firstAttemptForCurrentTask = false;
+    input.classList.add("wrong");
+    document.getElementById("taskDisplay").textContent =
+      "Noch nicht richtig – versuche es noch einmal. ❌";
+
+    setTimeout(()=>{
+      input.value = "";
+      input.classList.remove("wrong");
+      input.disabled = false;
+      document.getElementById("taskDisplay").textContent =
+        "Du kannst die Aufgabe wiederholen oder noch einmal antworten.";
+      input.focus();
+    },1100);
   }
-
-  currentTask++;
-  document.getElementById("stats").textContent=
-    `${correctCount} von ${totalTasks} richtig`;
-
-  setTimeout(()=>nextTask(),1200);
 }
 
 function repeatTask(){
-  document.getElementById("taskDisplay").textContent=currentTaskText;
+  if(!currentTaskText) return;
+  const input = document.getElementById("answerInput");
+  input.disabled = true;
+  document.getElementById("taskDisplay").textContent = currentTaskText;
+
   setTimeout(()=>{
-    document.getElementById("taskDisplay").textContent="";
+    document.getElementById("taskDisplay").textContent = "";
+    input.disabled = false;
+    input.focus();
   },displayDuration);
 }
 
 function endRound(){
-  document.getElementById("summary").style.display="block";
-  document.getElementById("finalMessage").textContent=
-    `🎉 Fertig! Du hast ${correctCount} von ${totalTasks} richtig gerechnet.`;
+  taskSolved = true;
+  document.getElementById("answerInput").disabled = true;
+  document.getElementById("taskDisplay").textContent = "Geschafft! 🎉";
+  document.getElementById("summary").style.display = "block";
+  document.getElementById("finalMessage").textContent =
+    `🎉 Fertig! ${correctCount} von ${totalTasks} Aufgaben waren beim ersten Versuch richtig.`;
 
-  if(correctCount===totalTasks){
-    document.getElementById("perfectImg").style.display="block";
+  if(correctCount === totalTasks){
+    document.getElementById("perfectImg").style.display = "block";
+  }else{
+    document.getElementById("perfectImg").style.display = "none";
   }
 
-  document.getElementById("reflectionSection").style.display="block";
-
-
+  document.getElementById("reflectionSection").style.display = "block";
+  document.getElementById("systemMarker").style.display = "none";
 }
-function selectReflection(level){
-  selfRating = level;
 
+function selectReflection(level){
+  if(reflectionLocked) return;
+
+  selfRating = level;
+  reflectionLocked = true;
   positionSelfMarker(level);
 
-  // Jetzt erst Systemmarker anzeigen
+  // Die App zeigt ihre Einschätzung bewusst erst NACH der Selbsteinschätzung.
   document.getElementById("systemMarker").style.display = "block";
   positionSystemMarker();
+
+  // Weitere Änderungen der Selbsteinschätzung verhindern.
+  document.querySelectorAll(".scale-item").forEach(item=>{
+    item.style.pointerEvents = "none";
+    item.style.opacity = "0.92";
+  });
 }
 
 function getSystemLevel(){
-  if(correctCount<=3) return 1;
-  if(correctCount<=6) return 2;
-  if(correctCount<=8) return 3;
+  if(correctCount <= 3) return 1;
+  if(correctCount <= 6) return 2;
+  if(correctCount <= 8) return 3;
   return 4;
 }
 
 function positionSelfMarker(level){
   const items = document.querySelectorAll(".scale-item");
   const marker = document.getElementById("selfMarker");
-
   const rect = items[level-1].getBoundingClientRect();
   const wrapperRect = document.querySelector(".scale-wrapper").getBoundingClientRect();
-
   const center = rect.left - wrapperRect.left + rect.width / 2;
-
   marker.style.left = (center - marker.offsetWidth / 2) + "px";
 }
 
@@ -677,49 +691,41 @@ function positionSystemMarker(){
   const systemLevel = getSystemLevel();
   const items = document.querySelectorAll(".scale-item");
   const marker = document.getElementById("systemMarker");
-
   const rect = items[systemLevel-1].getBoundingClientRect();
   const wrapperRect = document.querySelector(".scale-wrapper").getBoundingClientRect();
-
   const center = rect.left - wrapperRect.left + rect.width / 2;
-
   marker.style.left = (center - marker.offsetWidth / 2) + "px";
 }
-window.addEventListener("load", function(){
 
+window.addEventListener("load", function(){
   const input = document.getElementById("answerInput");
+  document.getElementById("menuBtn").style.display = "none";
 
   if(('ontouchstart' in window) || navigator.maxTouchPoints > 0){
-    // Tablet
     document.getElementById("tabletKeyboard").style.display = "block";
     input.setAttribute("readonly", true);
-  } else {
-    // Desktop
+  }else{
     input.removeAttribute("readonly");
   }
 });
 
-// Tasteneingabe
 function pressKey(key){
   const input = document.getElementById("answerInput");
-
-  if(key === "," && input.value.includes(",")) return;
-
+  if(input.disabled) return;
   input.value += key;
 }
 
 function deleteKey(){
   const input = document.getElementById("answerInput");
-  input.value = input.value.slice(0, -1);
+  if(input.disabled) return;
+  input.value = input.value.slice(0,-1);
 }
-  // Enter-Taste global abfangen (nur Desktop)
-document.addEventListener("keydown", function(e){
 
+document.addEventListener("keydown", function(e){
   const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
   if(!isTouch && e.key === "Enter"){
     const input = document.getElementById("answerInput");
-
     if(!input.disabled && input.value.trim() !== ""){
       checkAnswer();
     }
